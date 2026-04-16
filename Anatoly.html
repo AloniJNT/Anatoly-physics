@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <title>משחק אופטיקה: שלבים</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; text-align: center; background: #121212; color: white; margin: 0; overflow: hidden; }
+        canvas { background: #000; border-bottom: 4px solid #00ffcc; cursor: grab; }
+        .ui { padding: 15px; background: #1f1f1f; display: flex; justify-content: space-around; align-items: center; }
+        h1 { color: #00ffcc; margin: 0; font-size: 24px; }
+        .score-box { font-size: 20px; font-weight: bold; color: #ffcc00; }
+        #status { font-size: 18px; transition: all 0.3s; }
+        .win-flash { color: #00ff00; transform: scale(1.1); }
+    </style>
+</head>
+<body>
+
+    <div class="ui">
+        <h1>אתגר המראה</h1>
+        <div id="status">כוון את הלייזר למטרה!</div>
+        <div class="score-box">שלב: <span id="levelNum">1</span></div>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const statusDiv = document.getElementById('status');
+    const levelSpan = document.getElementById('levelNum');
+
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight - 80;
+
+    let currentLevel = 1;
+    let isLevelPassing = false;
+
+    // אובייקטים
+    let laserSource = { x: 50, y: 300 };
+    let target = { x: 0, y: 0, radius: 25 };
+    let mirror = { x: 400, y: 300, width: 12, height: 140, isDragging: false };
+
+    // פונקציה ליצירת שלב חדש
+    function initLevel() {
+        isLevelPassing = false;
+        levelSpan.innerText = currentLevel;
+        statusDiv.innerText = "כוון את הלייזר!";
+        statusDiv.classList.remove('win-flash');
+
+        // מיקום אקראי למקור הלייזר (צד שמאל)
+        laserSource.y = 100 + Math.random() * (canvas.height - 200);
+        
+        // מיקום אקראי למטרה (צד ימין/מרכז)
+        target.x = canvas.width - 150;
+        target.y = 100 + Math.random() * (canvas.height - 200);
+
+        // מיקום התחלתי למראה
+        mirror.x = canvas.width / 2;
+        mirror.y = canvas.height / 2;
+    }
+
+    // ניהול עכבר
+    canvas.addEventListener('mousedown', (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const mouseX = e.clientX - rect.left;
+        const mouseY = e.clientY - rect.top;
+        
+        // בדיקה אם לחצנו על המראה
+        if (Math.abs(mouseX - mirror.x) < 40 && Math.abs(mouseY - mirror.y) < 80) {
+            mirror.isDragging = true;
+            canvas.style.cursor = 'grabbing';
+        }
+    });
+
+    window.addEventListener('mouseup', () => {
+        mirror.isDragging = false;
+        canvas.style.cursor = 'grab';
+    });
+    
+    window.addEventListener('mousemove', (e) => {
+        if (mirror.isDragging) {
+            mirror.x = e.clientX;
+            mirror.y = e.clientY;
+        }
+    });
+
+    function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // ציור רשת רקע עדינה
+        ctx.strokeStyle = '#222';
+        for(let i=0; i<canvas.width; i+=50) {
+            ctx.beginPath(); ctx.moveTo(i,0); ctx.lineTo(i, canvas.height); ctx.stroke();
+        }
+
+        // ציור מטרה
+        ctx.beginPath();
+        ctx.arc(target.x, target.y, target.radius, 0, Math.PI * 2);
+        ctx.fillStyle = '#00ff0033';
+        ctx.fill();
+        ctx.strokeStyle = '#00ff00';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        // מרכז המטרה
+        ctx.beginPath();
+        ctx.arc(target.x, target.y, 5, 0, Math.PI * 2);
+        ctx.fillStyle = '#00ff00';
+        ctx.fill();
+
+        // ציור מקור לייזר
+        ctx.fillStyle = '#ff4444';
+        ctx.fillRect(laserSource.x - 15, laserSource.y - 15, 30, 30);
+        ctx.fillStyle = 'white';
+        ctx.fillRect(laserSource.x + 5, laserSource.y - 2, 10, 4);
+
+        // ציור מראה (עם אפקט זכוכית)
+        const grad = ctx.createLinearGradient(mirror.x-6, 0, mirror.x+6, 0);
+        grad.addColorStop(0, '#888');
+        grad.addColorStop(0.5, '#eee');
+        grad.addColorStop(1, '#888');
+        ctx.fillStyle = grad;
+        ctx.fillRect(mirror.x - mirror.width/2, mirror.y - mirror.height/2, mirror.width, mirror.height);
+
+        calculateOptics();
+        requestAnimationFrame(draw);
+    }
+
+    function calculateOptics() {
+        const mirrorLeft = mirror.x - mirror.width/2;
+        
+        // קרן פוגעת
+        ctx.beginPath();
+        ctx.moveTo(laserSource.x, laserSource.y);
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#ff0000';
+        ctx.shadowBlur = 10;
+        ctx.shadowColor = "red";
+
+        // אם המראה לפני הלייזר
+        if (mirrorLeft > laserSource.x) {
+            ctx.lineTo(mirrorLeft, laserSource.y);
+            ctx.stroke();
+
+            // בדיקת פגיעה במשטח המראה
+            if (laserSource.y > mirror.y - mirror.height/2 && laserSource.y < mirror.y + mirror.height/2) {
+                
+                // חישוב הקרן המוחזרת
+                // חוק המראה: זווית הפגיעה שווה לזווית ההחזרה. 
+                // כאן המראה תמיד ישרה, אז הזווית תלויה במיקום האנכי יחסית למרכז המראה
+                const impactPointFactor = (laserSource.y - mirror.y) / (mirror.height / 2);
+                let reflectionAngle = impactPointFactor * 0.8; // זווית החזרה
+
+                let endX = canvas.width;
+                let endY = laserSource.y + (canvas.width - mirrorLeft) * reflectionAngle;
+
+                ctx.beginPath();
+                ctx.moveTo(mirrorLeft, laserSource.y);
+                ctx.lineTo(endX, endY);
+                ctx.stroke();
+
+                checkWin(mirrorLeft, laserSource.y, endX, endY);
+            }
+        } else {
+            ctx.lineTo(canvas.width, laserSource.y);
+            ctx.stroke();
+        }
+        ctx.shadowBlur = 0; // ביטול הילה לשאר הציורים
+    }
+
+    function checkWin(startX, startY, endX, endY) {
+        if (isLevelPassing) return;
+
+        // חישוב מרחק של נקודת המטרה מהקו של הלייזר
+        const dist = Math.abs((endY - startY) * target.x - (endX - startX) * target.y + endX * startY - endY * startX) / 
+                     Math.sqrt(Math.pow(endY - startY, 2) + Math.pow(endX - startX, 2));
+
+        if (dist < target.radius && target.x > startX) {
+            isLevelPassing = true;
+            statusDiv.innerText = "פגיעה בול! עוברים שלב...";
+            statusDiv.classList.add('win-flash');
+            
+            setTimeout(() => {
+                currentLevel++;
+                initLevel();
+            }, 1500);
+        }
+    }
+
+    // התחלה
+    initLevel();
+    draw();
+</script>
+</body>
+</html>
